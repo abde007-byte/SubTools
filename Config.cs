@@ -18,7 +18,7 @@ public static class Config
     internal static bool Separate_Enclosed = true;
     internal static bool Separate_Line_Breaks = false;
     /*************************************************************************/
-    internal static string Regroup_Ssa_Dialogue_Styles = "Default,Italics,Top,TopItalics";//SubFile.DefaultSSAStyle;
+    internal static string Regroup_Ssa_Dialogue_Styles = "Default,Italic,Top,TopItalic";//SubFile.DefaultSSAStyle;
     /*************************************************************************/
     internal static double Merge_Max_Gap = 0.8;
     internal static int Merge_Max_Chars = 100;
@@ -26,6 +26,7 @@ public static class Config
     internal static bool Merge_Make_Dialogue = false;
     internal static bool Merge_Test_Comma = false;
     internal static bool Merge_Test_Minuscule = false;
+    internal static bool Merge_Test_Minuscule_Exceptions = false;
     internal static bool Merge_Remove_Line_Breaks = true;
     /*************************************************************************/
     internal static RecalculateModeType Recalculate_Mode = RecalculateModeType.Extend;
@@ -38,7 +39,7 @@ public static class Config
     internal static double Recalculate_Gap = 0.0;
     /*************************************************************************/
     internal static bool Collision_Reverse = true;
-    internal static string Collision_Top_Styles = "Top,TopItalics";
+    internal static string Collision_Top_Styles = "Top,TopItalic";
     internal static string Collision_Top_Groups = "";
     internal static int Collision_Scale_Down = 10;
     internal static int Collision_Line_Size = 100;
@@ -63,6 +64,7 @@ public static class Config
         "Merge:Make Dialogue",
         "Merge:Test Comma",
         "Merge:Test Minuscule",
+        "Merge:Test Minuscule Exceptions",
         "Merge:Remove Line Breaks",
 
         "Recalculate:Mode",

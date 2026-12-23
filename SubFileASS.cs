@@ -3,9 +3,13 @@ namespace SubTools;
 
 public class SubFileASS : SubFile
 {
+    static SubFileASS()
+    {
+        FileLoader.AddType(typeof(SubFileASS), ".ass");
+    }
+    public override string DefaultExtension => ".ass";
     private List<string> PreEvents = new(40);
     private List<string> PostEvents = [];
-    public override string DefaultExtension => ".ass";
     public override void Load( string filePath )
     {
         //load ass file format subtitle entries
@@ -57,26 +61,25 @@ public class SubFileASS : SubFile
                     Match match = SubFileSSA.SSADialogueRegex().Match( line );//line[(colon+1)..]
                     if (match.Success)
                     {
+                        (string _Style, int _Group ) = Restyler.IsDefaultSSAStyle( match.Groups["style"].Value );
                         AddDialogue( new(
-                            //it's bossible to use Restyler.IsSSADialogueStyle( match.Groups["style"].Value )?DefaultGroupValueForDialogue:DefaultGroupValueForNoneDialogue
-                            //but we need Restyler.PrepareSSADialogueStyles( ssaStyles ); at loading, plus it's all not necessary.
-                            /*Group = */DefaultGroupValueForNoneDialogue,
-                            /*Start = */Common.GetMillisecondsFromCentiseconds(
+                            /*Group = */ _Group,
+                            /*Start = */ Common.GetMillisecondsFromCentiseconds(
                                 match.Groups["start_tsn"].Success,
                                 match.Groups["start_tsh"].Success ? int.Parse(match.Groups["start_tsh"].Value) : 0,
                                 match.Groups["start_tsm"].Success ? int.Parse(match.Groups["start_tsm"].Value) : 0,
                                 int.Parse(match.Groups["start_tss"].Value),
                                 int.Parse(match.Groups["start_tsms"].Value)
                             ),
-                            /*End = */Common.GetMillisecondsFromCentiseconds(
+                            /*End = */ Common.GetMillisecondsFromCentiseconds(
                                 match.Groups["end_tsn"].Success,
                                 match.Groups["end_tsh"].Success ? int.Parse(match.Groups["end_tsh"].Value) : 0,
                                 match.Groups["end_tsm"].Success ? int.Parse(match.Groups["end_tsm"].Value) : 0,
                                 int.Parse(match.Groups["end_tss"].Value),
                                 int.Parse(match.Groups["end_tsms"].Value)
                             ),
-                            LineBreakSpace.Replace( match.Groups["text"].Value ),
-                            match.Groups["style"].Value,
+                            /*TextLines = */ LineBreakSpace.Replace( match.Groups["text"].Value ),
+                            /*Style = */ _Style,
                             match.Groups["extra"].Value,
                             int.Parse( match.Groups["layer"].Value )
                         ) );

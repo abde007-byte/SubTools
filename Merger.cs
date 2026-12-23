@@ -32,6 +32,7 @@ public static class Merger
                     if( ! toRemove[j] )//skip if index 'j' is to be removed
                     {
                         var bDialogue = sf._dialogues[j];
+                        //if the current end time and the next start time are too far apart, no need to continue!
                         if( ! IsSimilarTimes( maxGap, aDialogue._end, bDialogue._start ) )//tests 'A' end time vs 'B' start time
                             break;//break from 'y:j' loop
 
@@ -82,6 +83,7 @@ public static class Merger
                     if( ! toRemove[j] )
                     {
                         var bDialogue = sf._dialogues[j];
+                        //if the current and the next start times are too far apart, no need to continue!
                         //this does not test if they are overlapping,
                         //to test for overlap, test if 'B' start time is between 'A' start and end times!
                         if( ! IsSimilarTimes( maxGap, aDialogue._start, bDialogue._start ) )//tests 'A' & 'B' start times
@@ -113,74 +115,92 @@ public static class Merger
     }
     //Merge short subtitle text lines for entries marked as dialog,
     //affected by dialogue tag and groupings.
-    public static int MergeShortLines( SubFile sf, int maxGap, int maxCharacters, bool unpunctuated, bool testComma, bool testMinuscule, bool makeDialogue, bool removeLineBreaks )
+    public static int MergeShortLines( SubFile sf, int maxGap, int maxCharacters, bool unpunctuated, bool testComma, bool testMinuscule, bool testMinusculeExceptions, bool makeDialogue, bool removeLineBreaks )
     {
         int dialoguesMerged = 0;
         var toRemove = Common.GetEmptyToRemoveList( sf._dialogues.Count );
         //affected by dialogue tag and groupings.
         var DialoguesIndices = SubFile.GetDialoguesIndicesInGroups( sf._dialogues );
 
-        for ( int g = 0; g < DialoguesIndices.Length; g++ )
+        
+        bool mergeLoop( bool sequential_loop )
         {
-            var downG = Restyler.GroupSSADialogueStyleDowngrade( g );
-            var groupParams = Restyler.GetGroupParams( downG );
-            var indicesList = DialoguesIndices[g];
-            if ( groupParams.IsDialogue)
+            bool merged = false;
+            for ( int g = 0; g < DialoguesIndices.Length; g++ )
             {
-                //all these belong to the same group
-                for ( int x = 0; x < indicesList.Count - 1; x++ )
+                var downG = Restyler.GroupSSADialogueStyleDowngrade( g );
+                var groupParams = Restyler.GetGroupParams( downG );
+                var indicesList = DialoguesIndices[g];
+                if ( groupParams.IsDialogue)
                 {
-                    int i = indicesList[x];//get Dialogues index
-                    if( ! toRemove[i] )
+                    //all these belong to the same group
+                    for ( int x = 0; x < indicesList.Count - 1; x++ )
                     {
-                        var aDialogue = sf._dialogues[i];
-                        bool aChanged = removeLineBreaks;
-                        if( removeLineBreaks)
-                            aDialogue._textLines = RemoveLineBreaks( aDialogue._textLines );
-                            
-                        for ( int y = x+1; y < indicesList.Count; y++ )
+                        int i = indicesList[x];//get Dialogues index
+                        if( ! toRemove[i] )
                         {
-                            int j = indicesList[y];
-                            if( ! toRemove[j] )
-                            {
-                                var bDialogue = sf._dialogues[j];
-                                if( ! IsSimilarTimes( maxGap, aDialogue._end, bDialogue._start ) )//tests 'A' end time vs 'B' start time
-                                    break;//break from 'j' loop
+                            var aDialogue = sf._dialogues[i];
+                            bool aChanged = removeLineBreaks;
+                            if( removeLineBreaks)
+                                aDialogue._textLines = RemoveLineBreaks( aDialogue._textLines );
                                 
-                                if( removeLineBreaks)
-                                    bDialogue._textLines = RemoveLineBreaks( bDialogue._textLines );
-
-                                if( MergeShortLines( aDialogue._textLines, bDialogue._textLines, downG, maxCharacters, unpunctuated, testComma, testMinuscule, makeDialogue, out string mergedTextLines, out bool aEndCharCanContinue ) )
+                            for ( int y = x+1; y < indicesList.Count; y++ )
+                            {
+                                int j = indicesList[y];
+                                if( ! toRemove[j] )
                                 {
-                                    aDialogue._end = PickLongestRuntime( aDialogue._end, bDialogue._end );
-                                    aDialogue._textLines = mergedTextLines;
-                                    aChanged = true;
-                                    toRemove[j] = true;
-                                    dialoguesMerged++;
+                                    var bDialogue = sf._dialogues[j];
+                                    //if the current end time and the next start time are too far apart, no need to continue!
+                                    if( ! IsSimilarTimes( maxGap, aDialogue._end, bDialogue._start ) )//tests 'A' end time vs 'B' start time
+                                        break;//break from 'j' loop
+                                    
+                                    if( removeLineBreaks)
+                                        bDialogue._textLines = RemoveLineBreaks( bDialogue._textLines );
+
+                                    if( MergeShortLines( aDialogue._textLines, bDialogue._textLines, downG, maxCharacters, unpunctuated, testComma, testMinuscule, testMinusculeExceptions, makeDialogue, out string mergedTextLines, out bool aEndCharCanContinue ) )
+                                    {
+                                        aDialogue._end = PickLongestRuntime( aDialogue._end, bDialogue._end );
+                                        aDialogue._textLines = mergedTextLines;
+                                        aChanged = true;
+                                        toRemove[j] = true;
+                                        dialoguesMerged++;
+                                        merged = true;
+                                    }else if( sequential_loop )
+                                    {
+                                        break;
+                                    }
+                                    //if text A doesn't end with a comma and unpunctuated text is not allowed, no need to continue.
+                                    if( ! aEndCharCanContinue && ! unpunctuated )
+                                        break;
                                 }
-                                //if text A doesn't end with a comma and unpunctuated text is not allowed, no need to continue.
-                                if( ! aEndCharCanContinue && ! unpunctuated )
-                                    break;
                             }
+                            //apply update of dialogue 'a' to List
+                            if( aChanged )
+                                sf._dialogues[i] = aDialogue;
                         }
-                        //apply update of dialogue 'a' to List
-                        if( aChanged )
-                            sf._dialogues[i] = aDialogue;
                     }
-                }
-                //proccess last dialogue
-                if(removeLineBreaks && indicesList.Count > 0)
-                {
-                    int i = indicesList[^1];//get Dialogues index
-                    if( ! toRemove[i] )
+                    //proccess last dialogue
+                    if(removeLineBreaks && indicesList.Count > 0)
                     {
-                        var aDialogue = sf._dialogues[i];
-                        aDialogue._textLines = RemoveLineBreaks( aDialogue._textLines );
-                        sf._dialogues[i] = aDialogue;
+                        int i = indicesList[^1];//get Dialogues index
+                        if( ! toRemove[i] )
+                        {
+                            var aDialogue = sf._dialogues[i];
+                            aDialogue._textLines = RemoveLineBreaks( aDialogue._textLines );
+                            sf._dialogues[i] = aDialogue;
+                        }
                     }
                 }
             }
+            return merged;
         }
+
+        //first, sequential loops
+        while( mergeLoop( true ) ) continue;
+
+        //seconde, multi dimensional loop
+        mergeLoop( false );
+
         //apply removals
         sf._dialogues = Common.RemoveFromList( sf._dialogues, toRemove );
         return dialoguesMerged;
@@ -200,7 +220,7 @@ public static class Merger
                 inputChars[i] = ' ';//replace with space
         return new string(inputChars);
     }
-    private static bool MergeShortLines( string aTextLines, string bTextLines, int downGroup, int maxCharacters, bool unpunctuated, bool testComma, bool testMinuscule, bool makeDialogue, out string mergedTextLines, out bool AEndCharCanContinue )
+    private static bool MergeShortLines( string aTextLines, string bTextLines, int downGroup, int maxCharacters, bool unpunctuated, bool testComma, bool testMinuscule, bool testMinusculeExceptions, bool makeDialogue, out string mergedTextLines, out bool AEndCharCanContinue )
     {
         //to skip group definers and find correct char positions:
         // first : 0 , last : ^1 , second : 1 , second last : ^2
@@ -213,7 +233,7 @@ public static class Merger
             aEnd = aTextLines[^2];
             if( IsQuoteLike(aEnd) )
                 aEnd = (aTextLines.Length > 2)?aTextLines[^3]:' ';
-            bStartISpace = bTextLines.Length>2 && bTextLines[1..3]=="I ";//second and third
+            bStartISpace = testMinusculeExceptions && bTextLines.Length>2 && (bTextLines[1..3]=="I " || bTextLines[1..3]=="I'");//second and third
         }
         else
         {
@@ -221,7 +241,7 @@ public static class Merger
             aEnd = (aTextLines.Length > 0)?aTextLines[^1]:' ';
             if( IsQuoteLike(aEnd) )
                 aEnd = (aTextLines.Length > 1)?aTextLines[^2]:' ';
-            bStartISpace = bTextLines.Length>1 && (bTextLines[..2]=="I " || bTextLines[..2]=="I'");//first and second
+            bStartISpace = testMinusculeExceptions && bTextLines.Length>1 && (bTextLines[..2]=="I " || bTextLines[..2]=="I'");//first and second
         }
         
         //TEST Comma - 'A' text last char is a comma
@@ -234,8 +254,8 @@ public static class Merger
             //check if texts can be merged, for properly punctuated text, or if it can allow unpunctuated is used
                 unpunctuated || (AEndCharCanContinue && BStartCanMerge)
             ) && (
-            //sum of strings length is no more than MaxCharacters
-                ( aTextLines.Length + bTextLines.Length ) <= maxCharacters
+            //sum of strings length plus one space is less or equal to MaxCharacters
+                ( aTextLines.Length + bTextLines.Length ) < maxCharacters //same as : A+B+1 <= Max Characters
             )
         )
         {
@@ -326,7 +346,9 @@ public static class Merger
         //start time 'a' is always less or equal to 'b' 
         return (aEnd > bEnd)? aEnd : bEnd;
     }
-    public static void Merge( byte command, double maxGap, int maxCharacters, bool unpunctuated, bool testComma, bool testMinuscule, bool makeDialogue, bool removeLineBreaks )
+    
+    public enum MergeMode { SameText, SameTime, ShortLines };
+    public static void Merge( MergeMode mergeMode, double maxGap, int maxCharacters, bool unpunctuated, bool testComma, bool testMinuscule, bool testMinusculeExceptions, bool makeDialogue, bool removeLineBreaks )
     {
         if( FileLoader.SubFiles.Count == 0)
         {
@@ -338,19 +360,19 @@ public static class Merger
 
         int totalFiles = 0;
         int totalDialoguesMerged = 0;
-        string CommandText = command switch{ 1=>"Same Text",  2=>"Same Time", _=>"Short Lines" };
+        string CommandText = mergeMode switch{ MergeMode.SameText=>"Same Text",  MergeMode.SameTime=>"Same Time", _=>"Short Lines" };
         for( int i=0; i<FileLoader.SubFiles.Count; i++ )
         {
             SubFile subFile = FileLoader.SubFiles[i];
             ConsoleHelper.Verbose($"{subFile.FilePath}", $"Merging {CommandText}: ");
-            int DialoguesMerged = command switch
+            int DialoguesMerged = mergeMode switch
             {
                 //Merge same text
-                1 => MergeSameText( subFile, maxGapMS ),
+                MergeMode.SameText => MergeSameText( subFile, maxGapMS ),
                 //Merge same time
-                2 => MergeSameTime( subFile, maxGapMS, makeDialogue ),
+                MergeMode.SameTime => MergeSameTime( subFile, maxGapMS, makeDialogue ),
                 //Merge short lines
-                _ => MergeShortLines( subFile, maxGapMS, maxCharacters, unpunctuated, testComma, testMinuscule, makeDialogue, removeLineBreaks )
+                _ => MergeShortLines( subFile, maxGapMS, maxCharacters, unpunctuated, testComma, testMinuscule, testMinusculeExceptions, makeDialogue, removeLineBreaks )
             };
             ConsoleHelper.Verbose($"\t\tdialogues merged: {DialoguesMerged}", "");
             totalDialoguesMerged += DialoguesMerged;

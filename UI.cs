@@ -206,7 +206,7 @@ public static class UI
     {
         root_command = new("Subtitles Tools, supported formats(srt,vtt,ass,ssa\"v3&4\").");
         var optionVerbose = new Option<bool>("--verbose", "-v") { Description = "Show more info.", Recursive=true };
-        var optionInputPath = new Option<string[]>("--input","-i"){ Description = "Input paths, Accepts files, wildcards and folders.", AllowMultipleArgumentsPerToken=true };
+        var optionInputPath = new Option<string[]>("--input","-i"){ Description = "Input paths, Accepts files, wildcards and folders, and multiple values.", AllowMultipleArgumentsPerToken=true };
         var optionOutputDir = new Option<string>("--output-dir", "-o") { Description = "Output Directory, If not set, input directory will be used, and overwrite existing files." };
         root_command.Options.Add( optionVerbose );
         root_command.Options.Add( optionInputPath );
@@ -224,9 +224,9 @@ public static class UI
                 Console.WriteLine("Regrouping:");
                 Restyler.Regroup( Config.Regroup_Ssa_Dialogue_Styles );
                 Console.WriteLine("Merging:");
-                Merger.Merge( 1, Config.Merge_Max_Gap, 0, false, false, false, false, false );
-                Merger.Merge( 2, Config.Merge_Max_Gap, 0, false, false, false, Config.Merge_Make_Dialogue, false );
-                Merger.Merge( 3, Config.Merge_Max_Gap, Config.Merge_Max_Chars, Config.Merge_Unpunctuated, Config.Merge_Test_Comma, Config.Merge_Test_Minuscule, Config.Merge_Make_Dialogue, Config.Merge_Remove_Line_Breaks );
+                Merger.Merge( Merger.MergeMode.SameText, Config.Merge_Max_Gap, 0, false, false, false, false, false, false );
+                Merger.Merge( Merger.MergeMode.ShortLines, Config.Merge_Max_Gap, Config.Merge_Max_Chars, Config.Merge_Unpunctuated, Config.Merge_Test_Comma, Config.Merge_Test_Minuscule, Config.Merge_Test_Minuscule_Exceptions, Config.Merge_Make_Dialogue, Config.Merge_Remove_Line_Breaks );
+                Merger.Merge( Merger.MergeMode.SameTime, Config.Merge_Max_Gap, 0, false, false, false, false, Config.Merge_Make_Dialogue, false );
                 Console.WriteLine("Recalculating:");
                 Recalculator.Recalculate( Config.Recalculate_Mode, Config.Recalculate_Overlap, Config.Recalculate_Shrink, Config.Recalculate_All,
                     Config.Recalculate_Chars_Per_Second, Config.Recalculate_Min_Duration, Config.Recalculate_Max_Duration, Config.Recalculate_Gap
@@ -240,7 +240,7 @@ public static class UI
         /***FileLoader*****************************************************************************************/
         /******************************************************************************************************/
         var commandLoad = new Command("load", "Load subtitles files.");
-        var argumentInputPath = new Argument<string[]>("InputPaths"){ Description = "Input paths, Accepts files, wildcards and folders.", Arity = ArgumentArity.OneOrMore };
+        var argumentInputPath = new Argument<string[]>("InputPaths"){ Description = "Input paths, Accepts files, wildcards and folders, and multiple values.", Arity = ArgumentArity.ZeroOrMore };
         commandLoad.Arguments.Add(argumentInputPath);
         commandLoad.SetAction( parseResult => {
             Config.Miscellaneous_Verbose = parseResult.GetValue(optionVerbose);
@@ -303,12 +303,13 @@ public static class UI
         /******************************************************************************************************/
         /***Merger*********************************************************************************************/
         /******************************************************************************************************/
-        var commandMerge = new Command("merge", "Merge subtitles entries, Perform all three merging operations, sametext->sametime->shortlines.");
+        var commandMerge = new Command("merge", "Merge subtitles entries, Perform all three merging operations, sametext → shortlines → sametime.");
         var optionMaxGap = new Option<double>("--max-gap", "-g") { Description = "Maximum Gap between subtitle entries to be merged.", DefaultValueFactory = _ => Config.Merge_Max_Gap };
         var optionMaxChars = new Option<int>("--max-chars", "-c") { Description = "Maximum number of characters of the merged entries.", DefaultValueFactory = _ => Config.Merge_Max_Chars };
         var optionUnpunctuated = new Option<bool>("--unpunctuated", "-u") { Description = "Merge unpunctuated text.", DefaultValueFactory = _ => Config.Merge_Unpunctuated };
         var optionTestComma = new Option<bool>("--test-comma", "-C") { Description = "If set short lines won't merge unless the first sentence ends with Comma, otherwise they will merge as long as the first sentence doesn't end with Period, Question Mark, Exclamation Mark, Semicolon, Ellipsis.", DefaultValueFactory = _ => Config.Merge_Test_Comma };
-        var optionTestMinuscule = new Option<bool>("--test-minuscule", "-M") { Description = "If set short lines won't merge unless the second sentence's first char is not a capital letter - with \"I and I'\" as an exception -.", DefaultValueFactory = _ => Config.Merge_Test_Minuscule };
+        var optionTestMinuscule = new Option<bool>("--test-minuscule", "-M") { Description = "If set short lines won't merge unless the second sentence's first char is not a capital letter.", DefaultValueFactory = _ => Config.Merge_Test_Minuscule };
+        var optionTestMinusculeExceptions = new Option<bool>("--test-minuscule-exceptions", "-E") { Description = "Add \"I \" and \"I'\" as an exception for the option --test-minuscule.", DefaultValueFactory = _ => Config.Merge_Test_Minuscule_Exceptions };
         var optionMakeDialogue = new Option<bool>("--make-dialogue", "-d") { Description = "Add \"-\" at the start of each line merged.", DefaultValueFactory = _ => Config.Merge_Make_Dialogue };
         var optionRemoveLineBreaks = new Option<bool>("--remove-line-breaks", "-N") { Description = "Remove line breaks from texts lines.", DefaultValueFactory = _ => Config.Merge_Remove_Line_Breaks};
         commandMerge.Options.Add(optionMaxGap);
@@ -316,20 +317,21 @@ public static class UI
         commandMerge.Options.Add(optionUnpunctuated);
         commandMerge.Options.Add(optionTestComma);
         commandMerge.Options.Add(optionTestMinuscule);
+        commandMerge.Options.Add(optionTestMinusculeExceptions);
         commandMerge.Options.Add(optionMakeDialogue);
         commandMerge.Options.Add(optionRemoveLineBreaks);
         commandMerge.SetAction(_ => {
             Config.Miscellaneous_Verbose = _.GetValue(optionVerbose);
-            Merger.Merge( 1, _.GetValue(optionMaxGap), 0, false, false, false, false, false );
-            Merger.Merge( 2, _.GetValue(optionMaxGap), 0, false, false, false, _.GetValue(optionMakeDialogue), false );
-            Merger.Merge( 3, _.GetValue(optionMaxGap), _.GetValue(optionMaxChars), _.GetValue(optionUnpunctuated), _.GetValue(optionTestComma), _.GetValue(optionTestMinuscule), _.GetValue(optionMakeDialogue), _.GetValue(optionRemoveLineBreaks) );
+            Merger.Merge( Merger.MergeMode.SameText, _.GetValue(optionMaxGap), 0, false, false, false, false, false, false );
+            Merger.Merge( Merger.MergeMode.ShortLines, _.GetValue(optionMaxGap), _.GetValue(optionMaxChars), _.GetValue(optionUnpunctuated), _.GetValue(optionTestComma), _.GetValue(optionTestMinuscule), _.GetValue(optionTestMinusculeExceptions), _.GetValue(optionMakeDialogue), _.GetValue(optionRemoveLineBreaks) );
+            Merger.Merge( Merger.MergeMode.SameTime, _.GetValue(optionMaxGap), 0, false, false, false, false, _.GetValue(optionMakeDialogue), false );
         });
 
         var commandMergeSameText = new Command("sametext"){ Description = "Merge subtitle entries with the same text." };
         commandMergeSameText.Options.Add( optionMaxGap );
         commandMergeSameText.SetAction(_ => {
             Config.Miscellaneous_Verbose = _.GetValue(optionVerbose);
-            Merger.Merge( 1, _.GetValue(optionMaxGap), 0, false, false, false, false, false );
+            Merger.Merge( Merger.MergeMode.SameText, _.GetValue(optionMaxGap), 0, false, false, false, false, false, false );
         });
         commandMerge.Subcommands.Add( commandMergeSameText );
 
@@ -338,7 +340,7 @@ public static class UI
         commandMergeSameTime.Options.Add(optionMakeDialogue);
         commandMergeSameTime.SetAction(_ => {
             Config.Miscellaneous_Verbose = _.GetValue(optionVerbose);
-            Merger.Merge( 2, _.GetValue(optionMaxGap), 0, false, false, false, _.GetValue(optionMakeDialogue), false );
+            Merger.Merge( Merger.MergeMode.SameTime, _.GetValue(optionMaxGap), 0, false, false, false, false, _.GetValue(optionMakeDialogue), false );
         });
         commandMerge.Subcommands.Add( commandMergeSameTime );
 
@@ -348,11 +350,12 @@ public static class UI
         commandMergeShortLines.Options.Add(optionUnpunctuated);
         commandMergeShortLines.Options.Add(optionTestComma);
         commandMergeShortLines.Options.Add(optionTestMinuscule);
+        commandMergeShortLines.Options.Add(optionTestMinusculeExceptions);
         commandMergeShortLines.Options.Add(optionMakeDialogue);
         commandMergeShortLines.Options.Add(optionRemoveLineBreaks);
         commandMergeShortLines.SetAction(_ => {
             Config.Miscellaneous_Verbose = _.GetValue(optionVerbose);
-            Merger.Merge( 3, _.GetValue(optionMaxGap), _.GetValue(optionMaxChars), _.GetValue(optionUnpunctuated), _.GetValue(optionTestComma), _.GetValue(optionTestMinuscule), _.GetValue(optionMakeDialogue), _.GetValue(optionRemoveLineBreaks) );
+            Merger.Merge( Merger.MergeMode.ShortLines, _.GetValue(optionMaxGap), _.GetValue(optionMaxChars), _.GetValue(optionUnpunctuated), _.GetValue(optionTestComma), _.GetValue(optionTestMinuscule), _.GetValue(optionTestMinusculeExceptions), _.GetValue(optionMakeDialogue), _.GetValue(optionRemoveLineBreaks) );
         });
         commandMerge.Subcommands.Add( commandMergeShortLines );
 

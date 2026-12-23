@@ -125,7 +125,7 @@ subtools load <InputPaths...>
 
 | Argument | Description |
 | --- | --- |
-| `InputPaths` | One or more input paths. Accepts files, wildcards, and folders. |
+| `InputPaths` | One or more input paths. Accepts files, wildcards, and folders, and multiple values. |
 
 ### `break`
 
@@ -183,7 +183,7 @@ subtools regroup delete <Definers>
 
 ### `merge`
 
-Merge subtitle entries. This command performs the full merge flow: same text → same time → short lines.
+Merge subtitle entries. This command performs the full merge flow: same text → short lines → same time.
 
 Usage:
 
@@ -200,7 +200,8 @@ subtools merge shortlines [options]
 | `-c, --max-chars` | Maximum character count for merged subtitle entries. |
 | `-u, --unpunctuated` | Merge unpunctuated text. |
 | `-C, --test-comma` | If set short lines won't merge unless the first sentence ends with Comma, otherwise they will merge as long as the first sentence doesn't end with Period, Question Mark, Exclamation Mark, Semicolon, Ellipsis. |
-| `-M, --test-minuscule` | If set short lines won't merge unless the second sentence's first char is not a capital letter - with \"I and I'\" as an exception -. |
+| `-M, --test-minuscule` | If set short lines won't merge unless the second sentence's first char is not a capital letter. |
+| `-E, --test-minuscule-exceptions` | Add "I " and "I'" as an exception for the option --test-minuscule. |
 | `-d, --make-dialogue` | Add `-` at the start of each merged line. |
 | `-N, --remove-line-breaks` | Remove line breaks from text lines. |
 

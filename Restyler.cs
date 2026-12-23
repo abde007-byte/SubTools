@@ -136,8 +136,8 @@ public static class Restyler
     private static int GroupsListCount = 0;//=> StyleList.Count + 1 (plus extra one for default entries not included in StyleList)
     public static object? GroupsListToDictionary() => GroupsList.ToDictionary( x => x.Key.ToString(), x => x.Value.ToDictionary(), StringComparer.OrdinalIgnoreCase );
 
-    //run at restyler
-    internal static void PrepareStyleListExtras()
+    //run at restyler & separator & loader
+    internal static void PrepareGroupsListExtras()
     {
         GroupsIDs = new( GroupsList.Count );
         GroupParamsArray = new GroupParams[GroupsList.Count+1];
@@ -189,6 +189,15 @@ public static class Restyler
     private static Dictionary<string, int> SSADialogueStylesMap = [];
     private static int SSADialogueStylesCount = 0;
     
+    //run at loader
+    internal static void PrepareSSADialogueStyles()
+    {
+        SSADialogueStylesMap.Clear();
+        SSADialogueStylesMap[ SubFile.DefaultSSAStyle ] = 0;
+        SSADialogueStylesHashSet.Clear();
+        SSADialogueStylesHashSet.Add( SubFile.DefaultSSAStyle  );
+        SSADialogueStylesCount = 1;
+    }
     //run at Separator and restyler
     internal static void PrepareSSADialogueStyles( string ssaStyles )
     {
@@ -203,6 +212,15 @@ public static class Restyler
             i++;
         }
         SSADialogueStylesCount = i;
+    }
+    internal static (string _Style, int _Group) IsDefaultSSAStyle( string style )
+    {
+        string _Style = (style.Length > 0 && style[0] == '*' )? style[1..] : style;
+        if( _Style.IsWhiteSpace() )
+        {
+            _Style = SubFile.DefaultSSAStyle;
+        }
+        return ( _Style, (_Style == SubFile.DefaultSSAStyle)? SubFile.DefaultGroupValueForDialogue : SubFile.DefaultGroupValueForNoneDialogue );
     }
     internal static bool IsSSADialogueStyle( string style )
     {
@@ -324,7 +342,7 @@ public static class Restyler
         }
 
         PrepareSSADialogueStyles( ssaStyles );
-        PrepareStyleListExtras();
+        PrepareGroupsListExtras();
 
         int totalFiles = 0;
         int totalDialoguesGrouped = 0;

@@ -2,6 +2,10 @@ using System.Text.RegularExpressions;
 namespace SubTools;
 public partial class SubFileSRT : SubFile
 {
+    static SubFileSRT()
+    {
+        FileLoader.AddType(typeof(SubFileSRT), ".srt");
+    }
     public override string DefaultExtension => ".srt";
     public override void Load( string filePath)
     {
@@ -35,25 +39,26 @@ public partial class SubFileSRT : SubFile
                 Match match = SRTDialogueRegex().Match( line );
                 if (match.Success)
                 {
-                    newDialogue = new( DefaultGroupValueForNoneDialogue,
-                        /*Start = */Common.GetMilliseconds(
+                    newDialogue = new( 
+                        /*Group = */ DefaultGroupValueForDialogue,
+                        /*Start = */ Common.GetMilliseconds(
                             match.Groups["start_n"].Success,
                             match.Groups["start_h"].Success ? int.Parse(match.Groups["start_h"].Value) : 0,
                             match.Groups["start_m"].Success ? int.Parse(match.Groups["start_m"].Value) : 0,
                             int.Parse(match.Groups["start_s"].Value),
                             int.Parse(match.Groups["start_ms"].Value)
                         ),
-                        /*End = */Common.GetMilliseconds(
+                        /*End = */ Common.GetMilliseconds(
                             match.Groups["end_n"].Success,
                             match.Groups["end_h"].Success ? int.Parse(match.Groups["end_h"].Value) : 0,
                             match.Groups["end_m"].Success ? int.Parse(match.Groups["end_m"].Value) : 0,
                             int.Parse(match.Groups["end_s"].Value),
                             int.Parse(match.Groups["end_ms"].Value)
                         ),
-                        /*TextLines = */"",
-                        /*Style = */"",//DefaultSSAStyle,
+                        /*TextLines = */ "",
+                        /*Style = */ DefaultSSAStyle,
                         match.Groups["extra"].Value,
-                        /*Layer = */0
+                        0
                     );
                     isDialogue = true;
                 }

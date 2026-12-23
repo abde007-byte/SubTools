@@ -1,9 +1,37 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
+
 namespace SubTools;
 public static class FileLoader
 {
+    //Ensure all classes of type SubFile are register at startup!
+    static FileLoader()
+    {
+        foreach (var type in Assembly.GetExecutingAssembly().GetTypes())
+        {
+            if (!type.IsAbstract && typeof(SubFile).IsAssignableFrom(type))
+                RuntimeHelpers.RunClassConstructor(type.TypeHandle);
+        }
+    }
+    private readonly static List<string> InputExtensions = [];
+    private readonly static List<Type> InputTypes = [];
+    public static void AddType( Type type, string extension )
+    {
+        InputTypes.Add(type);
+        InputExtensions.Add(extension);
+    }
     public static SubFile? CreateSubFile( string extension )
     {
-        switch( extension)
+        var Index = InputExtensions.IndexOf( extension );
+        if( Index == -1)
+        {
+            return null;
+        }
+        else
+        {
+            return (SubFile?)Activator.CreateInstance(InputTypes[Index]);
+        }
+        /*switch( extension)
         {
             case ".srt" :
                 return new SubFileSRT();
@@ -14,7 +42,7 @@ public static class FileLoader
             case ".ass" :
                 return new SubFileASS();
             default : return null;
-        }
+        }*/
     }
     internal static readonly List<SubFile> SubFiles = [];
     public static bool Load( string filePath )
@@ -44,8 +72,15 @@ public static class FileLoader
         //remove old
         SubFiles.Clear();
 
+        //clear prepared tables
+        Restyler.PrepareSSADialogueStyles();
+        Restyler.PrepareGroupsListExtras();
+
         var matchedFiles = new List<string>();
-        if( inputPaths != null )
+        if (inputPaths is null || inputPaths.Length == 0)
+        {
+            inputPaths = InputExtensions.Select(extension => "*" + extension).ToArray();
+        }
         foreach( string inputPath in inputPaths )
         {
             if ( Directory.Exists(inputPath) )

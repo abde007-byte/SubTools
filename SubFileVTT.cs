@@ -2,6 +2,10 @@ using System.Text.RegularExpressions;
 namespace SubTools;
 public class SubFileVTT : SubFileSRT
 {
+    static SubFileVTT()
+    {
+        FileLoader.AddType(typeof(SubFileVTT), ".vtt");
+    }
     public override string DefaultExtension => ".vtt";
     public override void Save( string filePath, bool removeGroupDefiners )
     {

@@ -141,7 +141,7 @@ public static class Separator
         }
 
         Restyler.PrepareSSADialogueStyles( ssaStyles );
-        Restyler.PrepareStyleListExtras();
+        Restyler.PrepareGroupsListExtras();
 
         int totalFiles = 0;
         int totalDialoguesSeparated = 0;
