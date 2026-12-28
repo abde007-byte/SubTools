@@ -133,7 +133,7 @@ public static class Restyler
     //used in checking if a character is a group definer and retrieving the closing chararcter.
     private static Dictionary<char, char> GroupsKeys = [];
     //used in GroupSSADialogueStyleUpgrade 
-    private static int GroupsListCount = 0;//=> StyleList.Count + 1 (plus extra one for default entries not included in StyleList)
+    private static int GroupsListCount = 0;// groups count plus extra one for default entries not included in StyleList
     public static object? GroupsListToDictionary() => GroupsList.ToDictionary( x => x.Key.ToString(), x => x.Value.ToDictionary(), StringComparer.OrdinalIgnoreCase );
 
     //run at restyler & separator & loader
@@ -187,25 +187,32 @@ public static class Restyler
     //list of SSA styles, used to find if a style is included in the list.
     private static HashSet<string> SSADialogueStylesHashSet = [];
     private static Dictionary<string, int> SSADialogueStylesMap = [];
+    private static List<string> SSADialogueStyles = [];
     private static int SSADialogueStylesCount = 0;
     
     //run at loader
     internal static void PrepareSSADialogueStyles()
     {
+        //using DefaultSSAStyle(Default) regardless of the values in configurations!
         SSADialogueStylesMap.Clear();
         SSADialogueStylesMap[ SubFile.DefaultSSAStyle ] = 0;
         SSADialogueStylesHashSet.Clear();
         SSADialogueStylesHashSet.Add( SubFile.DefaultSSAStyle  );
+        SSADialogueStyles.Clear();
+        SSADialogueStyles.Add( SubFile.DefaultSSAStyle );
         SSADialogueStylesCount = 1;
     }
     //run at Separator and restyler
     internal static void PrepareSSADialogueStyles( string ssaStyles )
     {
+        //using input from ssaStyles(or configurations), if DefaultSSAStyle(Default) is not included it won't be added!
         string styles = ( ssaStyles == "" ) ? SubFile.DefaultSSAStyle : ssaStyles;
         SSADialogueStylesMap.Clear();
         SSADialogueStylesHashSet.Clear();
         int i = 0;//start from ZERO
-        foreach( var style in styles.Split(','))
+        SSADialogueStyles.Clear();
+        SSADialogueStyles = new( styles.Split(',') );
+        foreach( var style in SSADialogueStyles )
         {
             SSADialogueStylesHashSet.Add( style );
             SSADialogueStylesMap[ style ] = i;
@@ -240,17 +247,35 @@ public static class Restyler
         else
             return SSADialogueStylesMap.TryGetValue( style, out index );
     }
+    internal static string GetSSADialogueStyle( int index )
+    {
+        return SSADialogueStyles[index];
+    }
     internal static int GroupSSADialogueStyleUpgrade( int group , int styleIndex )
     {
         return group>SubFile.DefaultGroupValueForNoneDialogue? group+(styleIndex*GroupsListCount) :group;
+    }
+    internal static int GetStyleListCount()
+    {
+        return SSADialogueStylesCount;
+    }
+    internal static int GetGroupsListCount()
+    {
+        return GroupsListCount;
     }
     internal static int GetUpgradedStyleListCount()
     {
         return SSADialogueStylesCount * GroupsListCount;
     }
+    //extract original group number unaffected by style
     internal static int GroupSSADialogueStyleDowngrade( int group )
     {
         return group>SubFile.DefaultGroupValueForNoneDialogue? group%GroupsListCount :group;
+    }
+    //extract original style number unaffected by group
+    internal static int SSADialogueStyleDowngrade( int group )
+    {
+        return group/GroupsListCount;
     }
     internal static GroupParams GetGroupParams( int downGroup )
     {

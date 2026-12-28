@@ -1,41 +1,90 @@
-using System.Text;
-
 namespace SubTools;
 public static class CollisionFixer
 {
     struct CDialogueData
     {
-        public int _id,_start,_end,_extra_int;
+        public int _id,_group,_start,_end,_extra_int;
         public string _textLines,_extra_string;
     }
-    
+
     //collision fixer: reform dialogues in a way that emulates reverse collision.
-    public static int CollisionFix( SubFile sf, bool reverse, string topStyles, string topGroups, int scaleDownEffects, int lineSize )
+    public static int CollisionFix( SubFile sf, bool reverse, string topStyles, int scaleDownEffects, int lineSize )
     {
         int collisions = 0;
         var newDialogues = new List<DialogueData>( sf._dialogues.Count );
-        var DialoguesIndices = SubFile.GetDialoguesIndicesInGroups( sf._dialogues );
-
+        //var DialoguesIndices = SubFile.GetDialoguesIndicesInGroups( sf._dialogues );
         bool addScaleEffects = scaleDownEffects > 0;
-
         HashSet<string> topStylesHash = new( topStyles.Split(',') );
 
-        for ( int g = 0; g < DialoguesIndices.Length; g++ )
+        //collect dialogues based on style and alignment:
+        // applying and reseting group values!
+        // wich will bring the problem of what to do with "StyleOverrideCode",
+        // mainly codes similar to "\i1",
+        // will need a function that detects them then adds their closing counterparts.
+        // detecting the alignment from "StyleOverrideCode" then applying it to the entries.
+        //var newTopDialogues = new List<DialogueData>();
+        //var newDownDialogues = new List<DialogueData>();
+        
+        
+
+        //initialize empty list
+        var DialoguesStylesCount = Restyler.GetStyleListCount();
+        var DialoguesIndicesInStylesAndAlignments = new List<int>[ DialoguesStylesCount, 10 ];
+        bool[] isTopStyle = new bool[ DialoguesStylesCount ]; //top styles lookup table
+        for( int st = 0; st<DialoguesStylesCount; st++ )
         {
-            var downG = Restyler.GroupSSADialogueStyleDowngrade( g );
-            var groupParams = Restyler.GetGroupParams( downG );
-            var indicesList = DialoguesIndices[g];
-            if ( groupParams.IsDialogue )
+            for (int al = 0; al < 10; al++)
             {
+                DialoguesIndicesInStylesAndAlignments[st, al ] = [];
+            }
+            isTopStyle[st] = topStylesHash.Contains( Restyler.GetSSADialogueStyle( st ) );
+        }
+
+        //group to alignment lookup table
+        int[] groupToAlignment = new int[ Restyler.GetGroupsListCount() ];
+        for (int i = 0; i < groupToAlignment.Length; i++)
+        {
+            var groupParams = Restyler.GetGroupParams( i );
+            groupToAlignment[ i ] = FindAlignment( groupParams.StyleOverrideCode );
+            //example group "1" have "\an8" in StyleOverrideCode so it returns "8"
+        }
+
+        //fill the lists
+        for( int i = 0; i < sf._dialogues.Count; i++ )
+        {
+            DialogueData dialogue = sf._dialogues[i];
+            if ( dialogue._group == SubFile.DefaultGroupValueForNoneDialogue)
+            {
+                //add the NoneGroups
+                newDialogues.Add( dialogue );
+                continue;
+            }
+            var downG = Restyler.GroupSSADialogueStyleDowngrade( dialogue._group );
+            var groupParams = Restyler.GetGroupParams( downG );
+            if ( ! groupParams.IsDialogue )
+            {
+                //add the NoneDialogues
+                newDialogues.Add( dialogue );
+                continue;
+            }
+
+            var downS = Restyler.SSADialogueStyleDowngrade( dialogue._group );
+            var alignment = groupToAlignment[downG];
+
+            //add dialogues grouped by style and alignment
+            DialoguesIndicesInStylesAndAlignments[ downS, alignment ].Add( i );
+        }
+
+        //merge colliding entries
+        for( int st = 0; st < DialoguesStylesCount; st++ )
+        {
+            for (int al = 0; al < 10; al++ )
+            {
+                var indicesList = DialoguesIndicesInStylesAndAlignments[st, al ];
                 //check if this group's style is in top positioned styles
-                string gStyle = "";
-                if( indicesList.Count > 0)
-                    gStyle = sf._dialogues[ indicesList[0] ]._style;
-                if( gStyle == "" )
-                    gStyle = SubFile.DefaultSSAStyle;
-                bool flipLinePositions = ! topStylesHash.Contains( gStyle );
-                //check if this group is in top positioned groups
-                flipLinePositions &= ! Restyler.TestGroupID( downG, topGroups);
+                bool flipLinePositions = ! isTopStyle[st];
+                //check if this group is in top positioned alignments
+                flipLinePositions &= ! (al == 7 || al == 8 || al == 9 );
                 //xor reverse
                 flipLinePositions ^= reverse;
 
@@ -52,6 +101,7 @@ public static class CollisionFixer
                     int id = 0;
                     var cluster = new List<CDialogueData> { new(){
                         _id = id,
+                        _group=aDialogue._group,
                         _start=aDialogue._start,
                         _end=aDialogue._end,
                         _textLines=aDialogue._textLines,
@@ -68,6 +118,7 @@ public static class CollisionFixer
                             id++;
                             cluster.Add( new(){
                                 _id = id,
+                                _group=nextDialogue._group,
                                 _start=nextDialogue._start,
                                 _end=nextDialogue._end,
                                 _textLines=ApplyForcedLineBreaks( nextDialogue._textLines, lineSize ),
@@ -104,7 +155,7 @@ public static class CollisionFixer
                             .Distinct()
                             .ToList();
                         
-                        //create list to record lowest scale seen so far for each CDialogueData
+                        //"position fix": create list to record lowest scale seen so far for each CDialogueData
                         int[] clusterDialoguesHighestIndex = [];
                         clusterDialoguesHighestIndex = new int[ cluster.Count ];
                         //for (int i = 0; i < clusterDialoguesHighestIndex.Length; i++) clusterDialoguesHighestIndex[i] = 0;
@@ -131,6 +182,7 @@ public static class CollisionFixer
                             int previousDialogueHighestIndex = 0;
                             var ordered = active.Select( (d, index) =>
                             {
+                                //update "position fix" parameters
                                 var dialogueIndex = activeLastIndex - index;//reverse index order
                                 var dialogueHighestIndex = clusterDialoguesHighestIndex[d._id];
                                 if( dialogueIndex > dialogueHighestIndex )
@@ -139,8 +191,9 @@ public static class CollisionFixer
                                         dialogueHighestIndex = dialogueIndex;
                                 }
 
-                                string result = d._textLines;
-                                if( addScaleEffects)
+                                (string SOC_open, string SOC_close) = ResolveStyleOverrideCode( d._group, al );
+                                string result = SOC_open + d._textLines + SOC_close;
+                                if( addScaleEffects )
                                 {
                                     //calculate scale; latest entry scale = 100%
                                     int scalePercent = Math.Max(0, 100 - ( dialogueHighestIndex * scaleDownEffects ) );
@@ -190,10 +243,10 @@ public static class CollisionFixer
                             }
                             
                             newDialogues.Add(new DialogueData(
-                                aDialogue._group,
+                                SubFile.DefaultGroupValueForNoneDialogue,//reset to none group (doesn't really matter)
                                 start,
                                 end,
-                                mergedText,
+                                al!=0? "{\\an"+al.ToString()+"}\n"+mergedText : mergedText, //add alignment
                                 aDialogue._style,
                                 mainDialogue._extra_string,
                                 mainDialogue._extra_int
@@ -202,24 +255,6 @@ public static class CollisionFixer
                     }
                 }
             }
-            else
-            {
-                //part 4:
-                //add the NoneDialogues
-                //lopp through indices list
-                for (int x = 0; x < indicesList.Count; x++)
-                {
-                    newDialogues.Add( sf._dialogues[ indicesList[x] ] );
-                }
-            }
-        }
-
-        //part 5:
-        //add the NoneGroups
-        foreach (var dialogue in sf._dialogues)
-        if( dialogue._group == SubFile.DefaultGroupValueForNoneDialogue )
-        {
-            newDialogues.Add( dialogue );
         }
 
         //replace and sort the final list
@@ -228,7 +263,7 @@ public static class CollisionFixer
         return collisions;
     }
 
-    public static string ApplyForcedLineBreaks( string input, int lineSize, bool looseLineSize = true )
+    private static string ApplyForcedLineBreaks( string input, int lineSize, bool looseLineSize = true )
     {
         if ( string.IsNullOrEmpty( input ) || lineSize <= 0 || input.Contains('\n') )
             return input;
@@ -293,8 +328,41 @@ public static class CollisionFixer
 
         return string.Join( "\\N", textLines );//using \N will add to the styling!
     }
+    private static int FindAlignment(string text)
+    {
+        if (text is null)
+            return 0;
 
-    public static void CollisionFix( bool reverse, string topStyles, string topGroups, int scaleDownEffects, int lineSize )
+        int index = text.IndexOf("\\an", StringComparison.OrdinalIgnoreCase);
+        if (index >= 0 && index + 3 < text.Length)
+        {
+            char digit = text[index + 3];
+            if (digit >= '0' && digit <= '9')
+                return digit - '0';
+        }
+        return 0;
+    }
+    private static (string SOC_open, string SOC_close) ResolveStyleOverrideCode( int group, int alignment )
+    {
+        var downG = Restyler.GroupSSADialogueStyleDowngrade( group );
+        var groupParams = Restyler.GetGroupParams( downG );
+        
+        //remove alignment code
+        string SOC = groupParams.StyleOverrideCode.Replace( "\\an"+alignment.ToString(), "" );
+
+        //set closing tags
+        var SOC_close = new System.Text.StringBuilder( "{", 14 );
+        foreach (char styleTag in new[] { 'b', 'i', 'u', 's' })
+        {
+            if (SOC.Contains($"\\{styleTag}1", StringComparison.OrdinalIgnoreCase))
+                SOC_close.Append('\\').Append(styleTag).Append('0');
+        }
+        SOC_close.Append('}');
+
+        return (SOC, SOC_close.Length==2?"":SOC_close.ToString());
+    }
+
+    public static void CollisionFix( bool reverse, string topStyles, int scaleDownEffects, int lineSize )
     {
         if( FileLoader.SubFiles.Count == 0)
         {
@@ -332,7 +400,7 @@ public static class CollisionFixer
             SubFile subFile = FileLoader.SubFiles[i];
             //CollisionFix
             ConsoleHelper.Verbose($"{subFile.FilePath}", "Collision fixing: ");
-            var collisions = CollisionFix( subFile, reverse, topStyles, topGroups, scaleDownEffects, lineSize );
+            var collisions = CollisionFix( subFile, reverse, topStyles, scaleDownEffects, lineSize );
             
             ConsoleHelper.Verbose($"\t\tcollisions detected: {collisions}", "");
             totalFiles++;

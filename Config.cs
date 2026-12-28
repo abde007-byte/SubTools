@@ -40,7 +40,6 @@ public static class Config
     /*************************************************************************/
     internal static bool Collision_Reverse = true;
     internal static string Collision_Top_Styles = "Top,TopItalic";
-    internal static string Collision_Top_Groups = "";
     internal static int Collision_Scale_Down = 10;
     internal static int Collision_Line_Size = 100;
     /*************************************************************************/
@@ -78,7 +77,6 @@ public static class Config
 
         "Collision:Reverse",
         "Collision:Top Styles",
-        "Collision:Top Groups",
         "Collision:Scale Down",
         "Collision:Line Size",
 
